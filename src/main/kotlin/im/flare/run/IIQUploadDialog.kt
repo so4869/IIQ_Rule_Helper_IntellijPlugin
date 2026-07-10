@@ -48,8 +48,9 @@ class IIQUploadDialog(
             maxWidth = 32
             minWidth = 32
             headerRenderer = TableCellRenderer { _, _, _, _, _, _ ->
-                val count = tableModel.getCheckedClasses().size
-                headerCheckbox.isSelected = count > 0 && count == tableModel.rowCount
+                val visibleRows = visibleModelRows()
+                headerCheckbox.isSelected =
+                    visibleRows.isNotEmpty() && visibleRows.all { tableModel.isChecked(it) }
                 headerCheckbox
             }
         }
@@ -62,8 +63,10 @@ class IIQUploadDialog(
         tableHeader.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 if (columnAtPoint(e.point) == 0) {
-                    val newState = tableModel.getCheckedClasses().size < tableModel.rowCount
-                    tableModel.setAllChecked(newState)
+                    // Toggle only the rows currently visible (i.e. matching the search filter)
+                    val visibleRows = visibleModelRows()
+                    val newState = !visibleRows.all { tableModel.isChecked(it) }
+                    tableModel.setCheckedRows(visibleRows, newState)
                     tableHeader.repaint()
                     repaint()
                 }
@@ -93,10 +96,16 @@ class IIQUploadDialog(
         init()
     }
 
+    /** Model indices of the rows currently visible in the table (after the search filter). */
+    private fun visibleModelRows(): List<Int> =
+        (0 until table.rowCount).map { table.convertRowIndexToModel(it) }
+
     private fun applyFilter() {
         val text = searchField.text.trim()
         sorter.rowFilter = if (text.isBlank()) null
         else RowFilter.regexFilter("(?i)${Regex.escape(text)}", 1, 2)
+        // Header checkbox state depends on which rows are visible
+        table.tableHeader.repaint()
     }
 
     override fun createCenterPanel(): JComponent {
@@ -172,8 +181,10 @@ private class ClassTableModel(
         }
     }
 
-    fun setAllChecked(checked: Boolean) {
-        entries.forEach { it.checked = checked }
+    fun isChecked(row: Int): Boolean = entries[row].checked
+
+    fun setCheckedRows(rows: List<Int>, checked: Boolean) {
+        rows.forEach { entries[it].checked = checked }
         fireTableDataChanged()
     }
 
